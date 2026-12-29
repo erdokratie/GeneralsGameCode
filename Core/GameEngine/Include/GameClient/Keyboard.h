@@ -111,6 +111,7 @@ public:
 	Bool isCtrl();
 	Bool isAlt();
 	KeyState getModifierFlags() { return m_modifiers; }
+	Bool isKeyDown( KeyDefType key ) { return getKeyStateBit( key, KEY_STATE_DOWN ); }
 
 	// access methods for key data
 	void resetKeys();												///< reset the state of the keys

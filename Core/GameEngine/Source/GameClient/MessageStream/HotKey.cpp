@@ -55,6 +55,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Keyboard.h"
+#include "GameClient/LookAtXlat.h"
 #include "GameClient/GameText.h"
 #include "Common/AudioEventRTS.h"
 //-----------------------------------------------------------------------------
@@ -75,6 +76,11 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 	{
 		const KeyDefType key = (KeyDefType)msg->getArgument(0)->integer;
 		const KeyState keyState = (KeyState)msg->getArgument(1)->integer;
+
+		// ErdoMod: A key that was held to move the camera does not trigger its command on release.
+		if( TheLookAtTranslator && TheLookAtTranslator->releaseCameraKey(key) )
+			return disp;
+
 		if( keyState & KEY_STATE_MODIFIERS )
 			return disp;
 
@@ -84,7 +90,15 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 		AsciiString aKey;
 		aKey.translate(uKey);
 		if(TheHotKeyManager && TheHotKeyManager->executeHotKey(aKey))
+		{
 			disp = DESTROY_MESSAGE;
+		}
+		else if( key == KEY_A && LookAtTranslator::canAttackMoveSelection() )
+		{
+			// ErdoMod: A mixed selection shows no attack move button. Tapping A works regardless.
+			TheMessageStream->appendMessage(GameMessage::MSG_META_TOGGLE_ATTACKMOVE);
+			disp = DESTROY_MESSAGE;
+		}
 	}
 	return disp;
 }
@@ -171,6 +185,18 @@ Bool HotKeyManager::executeHotKey( const AsciiString& keyIn )
 		}
 	}
 	return FALSE;
+}
+
+//-----------------------------------------------------------------------------
+Bool HotKeyManager::hasActiveHotKey( const AsciiString& keyIn ) const
+{
+	AsciiString key = keyIn;
+	key.toLower();
+	HotKeyMap::const_iterator it = m_hotKeyMap.find(key);
+	if( it == m_hotKeyMap.end() || !it->second.m_win )
+		return FALSE;
+	const UnsignedInt status = it->second.m_win->winGetStatus();
+	return !BitIsSet( status, WIN_STATUS_HIDDEN ) && BitIsSet( status, WIN_STATUS_ENABLED );
 }
 
 //-----------------------------------------------------------------------------

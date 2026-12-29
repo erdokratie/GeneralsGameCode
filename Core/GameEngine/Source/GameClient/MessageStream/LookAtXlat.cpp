@@ -44,7 +44,9 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/Shell.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/HotKey.h"
 #include "GameClient/KeyDefs.h"
+#include "GameClient/Keyboard.h"
 #include "GameClient/View.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/LookAtXlat.h"
@@ -78,6 +80,13 @@ constexpr const Real SCROLL_MULTIPLIER = 2.0f;
 constexpr const Real SCROLL_AMT = 100.0f * SCROLL_MULTIPLIER;
 
 static const Int edgeScrollSize = 3;
+
+// ErdoMod: Keys that move the camera while held, in the order of the scroll directions.
+static const KeyDefType cameraKeys[4] = { KEY_W, KEY_S, KEY_A, KEY_D };
+static const char *const cameraKeyNames[4] = { "w", "s", "a", "d" };
+
+// A key with a command on it moves the camera only after being held for this long.
+static const UnsignedInt cameraKeyTapMsec = 150;
 
 static Mouse::MouseCursor prevCursor = Mouse::ARROW;
 
@@ -147,6 +156,8 @@ LookAtTranslator::LookAtTranslator() :
 	m_currentPos.x = m_currentPos.y = 0;
 	m_originalAnchor.x = m_originalAnchor.y = 0;
 
+	resetCameraKeys();
+
 	OptionPreferences prefs;
 	m_screenEdgeScrollMode = prefs.getScreenEdgeScrollMode();
 
@@ -180,6 +191,128 @@ Bool LookAtTranslator::hasMouseMovedRecently()
 	return elapsedMsec <= MSEC_PER_SECOND;
 }
 
+//-----------------------------------------------------------------------------
+Int LookAtTranslator::getCameraKeyIndex( UnsignedByte key )
+{
+	for (Int i = 0; i < 4; ++i)
+	{
+		if (cameraKeys[i] == key)
+			return i;
+	}
+	return -1;
+}
+
+//-----------------------------------------------------------------------------
+Bool LookAtTranslator::canAttackMoveSelection()
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+	{
+		const Object *obj = (*it)->getObject();
+		if (obj && obj->isLocallyControlled() && obj->isKindOf(KINDOF_CAN_ATTACK)
+				&& !obj->isKindOf(KINDOF_IMMOBILE) && !obj->isKindOf(KINDOF_STRUCTURE))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+//-----------------------------------------------------------------------------
+void LookAtTranslator::pressCameraKey( UnsignedByte key )
+{
+	const Int index = getCameraKeyIndex(key);
+	if (index < 0 || m_cameraKeyDown[index])
+		return;
+
+	Bool scrollNow = !(TheHotKeyManager && TheHotKeyManager->hasActiveHotKey(cameraKeyNames[index]))
+		&& !(index == DIR_LEFT && canAttackMoveSelection());
+
+	// Changing direction while the camera already moves is no command either.
+	for (Int i = 0; i < 4; ++i)
+	{
+		if (m_cameraKeyScrolls[i])
+			scrollNow = TRUE;
+	}
+
+	m_cameraKeyDown[index] = TRUE;
+	m_cameraKeyScrolls[index] = scrollNow;
+	m_cameraKeyDownTimeMsec[index] = timeGetTime();
+}
+
+//-----------------------------------------------------------------------------
+Bool LookAtTranslator::releaseCameraKey( UnsignedByte key )
+{
+	const Int index = getCameraKeyIndex(key);
+	if (index < 0 || !m_cameraKeyDown[index])
+		return FALSE;
+
+	const Bool wasHeld = m_cameraKeyScrolls[index] || timeGetTime() - m_cameraKeyDownTimeMsec[index] >= cameraKeyTapMsec;
+	m_cameraKeyDown[index] = FALSE;
+	m_cameraKeyScrolls[index] = FALSE;
+	return wasHeld;
+}
+
+//-----------------------------------------------------------------------------
+void LookAtTranslator::resetCameraKeys()
+{
+	for (Int i = 0; i < 4; ++i)
+	{
+		m_cameraKeyDown[i] = FALSE;
+		m_cameraKeyScrolls[i] = FALSE;
+		m_cameraKeyDownTimeMsec[i] = 0;
+	}
+}
+
+//-----------------------------------------------------------------------------
+Bool LookAtTranslator::updateCameraKeys( Coord2D &offset )
+{
+	if (!TheInGameUI->getInputEnabled() || (TheShell && TheShell->isShellActive()))
+	{
+		resetCameraKeys();
+		return FALSE;
+	}
+
+	const UnsignedInt now = timeGetTime();
+	Bool scrolls = FALSE;
+
+	for (Int i = 0; i < 4; ++i)
+	{
+		if (!m_cameraKeyDown[i])
+			continue;
+
+		// The key up event can get lost, for example when a chat window opens or the game loses focus.
+		if (!TheKeyboard->isKeyDown(cameraKeys[i]))
+		{
+			m_cameraKeyDown[i] = FALSE;
+			m_cameraKeyScrolls[i] = FALSE;
+			continue;
+		}
+
+		if (now - m_cameraKeyDownTimeMsec[i] >= cameraKeyTapMsec)
+			m_cameraKeyScrolls[i] = TRUE;
+
+		if (m_cameraKeyScrolls[i])
+			scrolls = TRUE;
+	}
+
+	// Dragging a selection box and the other scroll methods have priority.
+	if (!scrolls || m_isScrolling || TheInGameUI->isSelecting())
+		return FALSE;
+
+	const Real amount = TheFramePacer->getBaseOverUpdateFpsRatio() * SCROLL_AMT * TheGlobalData->m_keyboardScrollFactor;
+
+	if (m_cameraKeyScrolls[DIR_UP])
+		offset.y -= TheGlobalData->m_verticalScrollSpeedFactor * amount;
+	if (m_cameraKeyScrolls[DIR_DOWN])
+		offset.y += TheGlobalData->m_verticalScrollSpeedFactor * amount;
+	if (m_cameraKeyScrolls[DIR_LEFT])
+		offset.x -= TheGlobalData->m_horizontalScrollSpeedFactor * amount;
+	if (m_cameraKeyScrolls[DIR_RIGHT])
+		offset.x += TheGlobalData->m_horizontalScrollSpeedFactor * amount;
+
+	return offset.x != 0.0f || offset.y != 0.0f;
+}
+
+//-----------------------------------------------------------------------------
 void LookAtTranslator::setCurrentPos( const ICoord2D& pos )
 {
 	m_currentPos = pos;
@@ -214,6 +347,9 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 
 			if (TheShell && TheShell->isShellActive())
 				break;
+
+			if (isPressed && !BitIsSet( state, KEY_STATE_CONTROL | KEY_STATE_ALT ))
+				pressCameraKey( key );
 
 			switch (key)
 			{
@@ -438,6 +574,8 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 		case GameMessage::MSG_FRAME_TICK:
 		{
 			Coord2D offset = {0, 0};
+			Coord2D cameraKeyOffset = {0, 0};
+			const Bool cameraKeysScroll = updateCameraKeys( cameraKeyOffset );
 
 			if (m_isScrolling && !TheInGameUI->isScrolling())
 			{
@@ -529,6 +667,14 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 
 				TheInGameUI->setScrollAmount(offset);
 				TheTacticalView->userScrollBy( &offset );
+			}
+			else if (cameraKeysScroll)
+			{
+				// ErdoMod: Does not enter the scroll mode, so the mouse keeps working while the camera moves.
+				TheInGameUI->setScrollAmount(offset);
+				TheTacticalView->userSetCameraLock( INVALID_ID );
+				TheTacticalView->userSetCameraLockDrawable( nullptr );
+				TheTacticalView->userScrollBy( &cameraKeyOffset );
 			}
 			else
 			{
@@ -776,4 +922,5 @@ void LookAtTranslator::resetModes()
 	m_isPitching = FALSE;
 	m_isPitchingToDefault = FALSE;
 	m_isChangingFOV = FALSE;
+	resetCameraKeys();
 }

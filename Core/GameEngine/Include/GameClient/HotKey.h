@@ -94,6 +94,7 @@ public:
 
 	void addHotKey( GameWindow *win, const AsciiString& key);
 	Bool executeHotKey( const AsciiString& key); // called front eh HotKeyTranslator
+	Bool hasActiveHotKey( const AsciiString& key ) const; // is there a visible and enabled button for this key?
 
 	AsciiString searchHotKey( const AsciiString& label);
 	AsciiString searchHotKey( const UnicodeString& uStr );

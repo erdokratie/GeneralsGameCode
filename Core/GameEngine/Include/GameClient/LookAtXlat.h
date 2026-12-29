@@ -54,6 +54,10 @@ public:
 	void setCurrentPos( const ICoord2D& pos );
 	void setScreenEdgeScrollMode(ScreenEdgeScrollMode mode);
 
+	// ErdoMod: The camera can be moved by holding W, A, S or D. A short tap still triggers the command on that key.
+	Bool releaseCameraKey( UnsignedByte key ); // returns true if the key moved the camera and must not trigger a command
+	static Bool canAttackMoveSelection(); // is any own mobile unit with weapons selected?
+
 	void resetModes(); //Used when disabling input, so when we reenable it we aren't stuck in a mode.
 
 private:
@@ -83,6 +87,15 @@ private:
 	ScrollType m_scrollType;
 	ScreenEdgeScrollMode m_screenEdgeScrollMode;
 	UnsignedInt m_lastMouseMoveTimeMsec;				// real-time in milliseconds when mouse last moved
+
+	Bool m_cameraKeyDown[4];							// W, S, A, D are pressed (same order as the scroll directions)
+	Bool m_cameraKeyScrolls[4];						// the pressed key moves the camera
+	UnsignedInt m_cameraKeyDownTimeMsec[4];	// real-time in milliseconds when the key went down
+
+	static Int getCameraKeyIndex( UnsignedByte key );
+	void pressCameraKey( UnsignedByte key );
+	void resetCameraKeys();
+	Bool updateCameraKeys( Coord2D &offset ); // returns true if the camera must be moved by offset
 
 	void setScrolling( ScrollType scrollType );
 	void stopScrolling();

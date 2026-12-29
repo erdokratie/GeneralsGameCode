@@ -1,0 +1,23 @@
+name: ErdoMod Build
+
+# Builds only generalszh.exe for the branches of this fork.
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - 'hermes/**'
+
+jobs:
+  build:
+    name: GeneralsMD
+    permissions:
+      contents: read
+    uses: ./.github/workflows/reusable-build-toolchain.yml
+    with:
+      game: "GeneralsMD"
+      preset: "vc6"
+      tools: false
+      extras: false
