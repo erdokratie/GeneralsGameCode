@@ -56,7 +56,6 @@ public:
 
 	// ErdoMod: The camera can be moved by holding W, A, S or D. A short tap still triggers the command on that key.
 	Bool releaseCameraKey( UnsignedByte key ); // returns true if the key moved the camera and must not trigger a command
-	static Bool canAttackMoveSelection(); // is any own mobile unit with weapons selected?
 
 	void resetModes(); //Used when disabling input, so when we reenable it we aren't stuck in a mode.
 

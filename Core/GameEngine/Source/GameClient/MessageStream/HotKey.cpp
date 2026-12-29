@@ -90,15 +90,7 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 		AsciiString aKey;
 		aKey.translate(uKey);
 		if(TheHotKeyManager && TheHotKeyManager->executeHotKey(aKey))
-		{
 			disp = DESTROY_MESSAGE;
-		}
-		else if( key == KEY_A && LookAtTranslator::canAttackMoveSelection() )
-		{
-			// ErdoMod: A mixed selection shows no attack move button. Tapping A works regardless.
-			TheMessageStream->appendMessage(GameMessage::MSG_META_TOGGLE_ATTACKMOVE);
-			disp = DESTROY_MESSAGE;
-		}
 	}
 	return disp;
 }

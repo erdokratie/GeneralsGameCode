@@ -203,28 +203,13 @@ Int LookAtTranslator::getCameraKeyIndex( UnsignedByte key )
 }
 
 //-----------------------------------------------------------------------------
-Bool LookAtTranslator::canAttackMoveSelection()
-{
-	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
-	for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
-	{
-		const Object *obj = (*it)->getObject();
-		if (obj && obj->isLocallyControlled() && obj->isKindOf(KINDOF_CAN_ATTACK)
-				&& !obj->isKindOf(KINDOF_IMMOBILE) && !obj->isKindOf(KINDOF_STRUCTURE))
-			return TRUE;
-	}
-	return FALSE;
-}
-
-//-----------------------------------------------------------------------------
 void LookAtTranslator::pressCameraKey( UnsignedByte key )
 {
 	const Int index = getCameraKeyIndex(key);
 	if (index < 0 || m_cameraKeyDown[index])
 		return;
 
-	Bool scrollNow = !(TheHotKeyManager && TheHotKeyManager->hasActiveHotKey(cameraKeyNames[index]))
-		&& !(index == DIR_LEFT && canAttackMoveSelection());
+	Bool scrollNow = !(TheHotKeyManager && TheHotKeyManager->hasActiveHotKey(cameraKeyNames[index]));
 
 	// Changing direction while the camera already moves is no command either.
 	for (Int i = 0; i < 4; ++i)
